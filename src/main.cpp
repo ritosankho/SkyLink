@@ -5,6 +5,9 @@
 #include "ESPAsyncWebServer.h"
 //#include "ESPAsyncTCP.h"
 #include "WiFi.h"
+#include "compass.cpp"
+
+Compass compass;
 
 MPU6050 mpu(Wire);
 unsigned long timer = 0;
@@ -43,9 +46,13 @@ angles getAngle()
 void sendData()
 {
   angles angle = getAngle();
+  Compass::Vector3 mag = compass.readRaw();
   packet["pitch"] = angle.pitch;
   packet["roll"] = angle.roll;
   packet["yaw"] = angle.yaw;
+  packet["magX"] = mag.x;
+  packet["magY"] = mag.y;
+  packet["magZ"] = mag.z;
   String message;
   serializeJson(packet, message);
 
@@ -82,6 +89,8 @@ void setup()
   while (status != 0)
   {
   } // stop everything if could not connect to MPU6050
+  compass.begin();
+  compass.setDeclination(-0.3);
 
   Serial.println(F("Calculating offsets, do not move MPU6050"));
   delay(1000);
@@ -95,6 +104,7 @@ void loop()
   if (millis() - timer > 200)
   {
     sendData();
+    
     timer = millis();
   }
   ws.cleanupClients();
