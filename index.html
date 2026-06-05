@@ -1,242 +1,209 @@
 <!DOCTYPE html>
+<html>
+
 <head>
     <style>
-      #attitudeIndicator {
-    position: relative;
-    width: 400px;
-    height: 400px;
+        /* (Your existing CSS remains unchanged) */
+        #attitudeIndicator {
+            position: relative;
+            width: 400px;
+            height: 400px;
+            border: 4px solid rgb(0, 0, 0);
+            border-radius: 50%;
+            overflow: hidden;
+            background: black;
+            
+        }
 
-    border: 4px solid white;
-    border-radius: 50%;
+        #horizon {
+            position: absolute;
+            width: 800px;
+            height: 800px;
+            left: -200px;
+            top: -200px;
+            transform-origin: center center;
+        }
 
-    overflow: hidden;
+        #sky {
+            width: 100%;
+            height: 50%;
+            background: #3e95ff;
+        }
 
-    background: black;
-}
+        #ground {
+            width: 100%;
+            height: 50%;
+            background: #8b5a2b;
+        }
 
-/* Horizon */
+        #rollScale {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            pointer-events: none;
+        }
 
-#horizon {
-    position: absolute;
+        .rollMark {
+            position: absolute;
+            width: 4px;
+            height: 30px;
+            background: white;
+            left: 50%;
+            top: 10px;
+            transform-origin: center 190px;
+        }
 
-    width: 800px;
-    height: 800px;
+        .centerMark {
+            height: 40px;
+        }
 
-    left: -200px;
-    top: -200px;
+        #aircraftSymbol {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 100px;
+            height: 100px;
+            transform: translate(-50%, -50%);
+            z-index: 30;
+        }
 
-    transform-origin: center center;
-}
+        .wing {
+            position: absolute;
+            width: 35px;
+            height: 4px;
+            background: yellow;
+            top: 50%;
+        }
 
-#sky {
-    width: 100%;
-    height: 50%;
-    background: #3e95ff;
-}
+        .left {
+            left: 0;
+        }
 
-#ground {
-    width: 100%;
-    height: 50%;
-    background: #8b5a2b;
-}
+        .right {
+            right: 0;
+        }
 
-/* Roll Scale */
+        .nose {
+            position: absolute;
+            width: 4px;
+            height: 20px;
+            background: yellow;
+            left: 50%;
+            top: 35%;
+            transform: translateX(-50%);
+        }
 
-#rollScale {
-    position: absolute;
+        #pitchLadder {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+        }
 
-    width: 100%;
-    height: 100%;
+        .pitchRow {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            left: 0;
+        }
 
-    z-index: 20;
+        .pitchLine {
+            position: absolute;
+            height: 2px;
+            background: white;
+            top: 0;
+        }
 
-    pointer-events: none;
-}
+        .leftLine {
+            width: 80px;
+            right: 50%;
+            margin-right: 20px;
+        }
 
-.rollMark {
-    position: absolute;
+        .rightLine {
+            width: 80px;
+            left: 50%;
+            margin-left: 20px;
+        }
 
-    width: 4px;
-    height: 30px;
+        .pitchLabel {
+            position: absolute;
+            color: white;
+            font-size: 18px;
+            top: -10px;
+        }
 
-    background: white;
+        .pitchLabel.left {
+            right: calc(50% + 110px);
+        }
 
-    left: 50%;
-    top: 10px;
-
-    transform-origin: center 190px;
-}
-
-.centerMark {
-    height: 40px;
-}
-
-/* Aircraft Symbol */
-
-#aircraftSymbol {
-    position: absolute;
-
-    left: 50%;
-    top: 50%;
-
-    width: 100px;
-    height: 100px;
-
-    transform: translate(-50%, -50%);
-
-    z-index: 30;
-}
-
-.wing {
-    position: absolute;
-
-    width: 35px;
-    height: 4px;
-
-    background: yellow;
-
-    top: 50%;
-}
-
-.left {
-    left: 0;
-}
-
-.right {
-    right: 0;
-}
-
-.nose {
-    position: absolute;
-
-    width: 4px;
-    height: 20px;
-
-    background: yellow;
-
-    left: 50%;
-    top: 35%;
-
-    transform: translateX(-50%);
-}
-#pitchLadder {
-    position: absolute;
-
-    width: 100%;
-    height: 100%;
-}
-
-.pitchRow
-{
-    position: absolute;
-    width: 100%;
-    height: 2px;
-    left: 0;
-}
-
-.pitchLine
-{
-    position: absolute;
-    height: 2px;
-    background: white;
-    top: 0;
-}
-
-.leftLine
-{
-    width: 80px;
-    right: 50%;
-    margin-right: 20px;
-}
-
-.rightLine
-{
-    width: 80px;
-    left: 50%;
-    margin-left: 20px;
-}
-
-.pitchLabel
-{
-    position: absolute;
-    color: white;
-    font-size: 18px;
-    top: -10px;
-}
-
-.pitchLabel.left
-{
-    right: calc(50% + 110px);
-}
-
-.pitchLabel.right
-{
-    left: calc(50% + 110px);
-}
+        .pitchLabel.right {
+            left: calc(50% + 110px);
+        }
     </style>
 </head>
-<body>
 
+<body>
 
     <header>
         <h1>Ground Station</h1>
     </header>
 
-    <div id="topBar">
-
-        <div id="linkInfo">
-            DISCONNECTED
-        </div>
-
+    <div id="topBar" >
+        <div id="linkInfo" style="font-size: larger">DISCONNECTED</div>
+        <br>
         <div id="controls">
-            <button id="connect">
-                Connect
-            </button>
+            <button id="connect" style="font-size: large">Connect</button>
+            <button id="toggleGraphsBtn" style="font-size: large">Toggle Visualizations</button>
+            <button id="reconstruct" style="font-size: large">Replay Flight</button>
+            <button id="logButton" style="font-size: large">Start Logging</button>
+        </div>
+    </div>
 
-            <button id="graphViewMode">
-                View Pitch Graph
-            </button>
+    <div id="flightData" style="font-size: x-large; position: absolute;"></div>
 
-            <button id="reconstruct">
-                Replay Flight
-            </button>
+   <div style="display: flex; justify-content: space-between; align-items: flex-start; padding-top: 0px;">
+        
+        
+
+        <div style="display: flex; justify-content: flex-end; width: 55%; margin-left:450px; padding-left:0px; margin-top: -100px;">
+            <div id="attitudeIndicator">
+                <div id="rollScale">
+                    <div class="rollMark" style="transform:rotate(-60deg)"></div>
+                    <div class="rollMark" style="transform:rotate(-30deg)"></div>
+                    <div class="rollMark centerMark"></div>
+                    <div class="rollMark" style="transform:rotate(30deg)"></div>
+                    <div class="rollMark" style="transform:rotate(60deg)"></div>
+                </div>
+                <div id="horizon">
+                    <div id="sky"></div>
+                    <div id="ground"></div>
+                    <div id="pitchLadder"></div>
+                </div>
+                <div id="aircraftSymbol">
+                    <div class="wing left"></div>
+                    <div class="wing right"></div>
+                    <div class="nose"></div>
+                </div>
+            </div>
         </div>
 
     </div>
-
-    <div id="flightData"></div>
-
-    <div id="attitudeIndicator">
-
-    <div id="rollScale">
-        <div class="rollMark" style="transform:rotate(-60deg)"></div>
-        <div class="rollMark" style="transform:rotate(-30deg)"></div>
-        <div class="rollMark centerMark"></div>
-        <div class="rollMark" style="transform:rotate(30deg)"></div>
-        <div class="rollMark" style="transform:rotate(60deg)"></div>
-    </div>
-
-    <div id="horizon">
-
-        <div id="sky"></div>
-        <div id="ground"></div>
-
-        <div id="pitchLadder"></div>
-
-    </div>
-
-    <div id="aircraftSymbol">
-        <div class="wing left"></div>
-        <div class="wing right"></div>
-        <div class="nose"></div>
-    </div>
-
-</div>
 
     <div id="map"></div>
 
-    <div id="graphContainer"></div>
-    <input type="file" id="csvFile" accept=".csv">
-    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <div id="visualizationsContainer" style="display: block; margin-top: 20px;">
+        <div style="display: flex; justify-content: space-between; width: 100%; margin-bottom: 20px;">
+            <div id="pitchGraph" style="width: 32%; height: 350px;"></div>
+            <div id="rollGraph" style="width: 32%; height: 350px;"></div>
+            <div id="altGraph" style="width: 32%; height: 350px;"></div>
+        </div>
+        <div id="flightPath3D" style="width: 100%; height: 600px;"></div>
+    </div>
+
+    <input type="file" id="csvFile" accept=".csv" style="display: none;">
+    <script src="https://unpkg.com/plotly.js-dist-min@2/plotly.min.js"></script>
     <script src="dashboard.js"></script>
 </body>
+
+</html>

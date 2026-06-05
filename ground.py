@@ -4,12 +4,13 @@ import json
 import csv
 from datetime import datetime
 from graph import plotPitch, plotRoll
+import time
 
 data = dict()
 
 def createFile():
     with open("log.csv", "w", newline="") as file:
-        writer = csv.DictWriter(file,fieldnames=["timestamp", "pitch", "roll", "yaw", "magX", "magY", "magZ"])
+        writer = csv.DictWriter(file,fieldnames=["timestamp", "pitch", "roll", "yaw"])
         writer.writeheader()
 
 async def connect_to_server():
@@ -32,7 +33,7 @@ async def connect_to_server():
                 f"MagZ{data['magZ']:.2f}: "
             )
             with open("log.csv", "a", newline="") as file:
-                writer = csv.DictWriter(file,fieldnames=["timestamp", "pitch", "roll", "yaw","magX", "magY", "magZ"])
+                writer = csv.DictWriter(file,fieldnames=["timestamp", "pitch", "roll", "yaw"])
 
                 row = {"timestamp": datetime.now().isoformat(),**data}
 
@@ -40,7 +41,7 @@ async def connect_to_server():
 
             
 createFile() 
-asyncio.run(connect_to_server())
 
+asyncio.run(connect_to_server())
 
 

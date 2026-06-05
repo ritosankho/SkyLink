@@ -50,6 +50,7 @@ void sendData()
   packet["pitch"] = angle.pitch;
   packet["roll"] = angle.roll;
   packet["yaw"] = angle.yaw;
+  packet["altitude"] = 8500;
   packet["magX"] = mag.x;
   packet["magY"] = mag.y;
   packet["magZ"] = mag.z;

@@ -7,30 +7,32 @@ const WS_URL = "ws://192.168.1.184/ws";
 // =========================
 
 const connectBtn = document.getElementById("connect");
-const graphViewModeBtn = document.getElementById("graphViewMode");
+const toggleGraphsBtn = document.getElementById("toggleGraphsBtn"); // Updated ID
 const reconstructBtn = document.getElementById("reconstruct");
 
 const linkInfo = document.getElementById("linkInfo");
 const flightData = document.getElementById("flightData");
 const attitudeIndicator = document.getElementById("attitudeIndicator");
-const graphContainer = document.getElementById("graphContainer");
+const visualizationsContainer = document.getElementById("visualizationsContainer"); // New container
 const csvFileInput = document.getElementById("csvFile");
 const horizon = document.getElementById("horizon");
 const pitchLadder = document.getElementById("pitchLadder");
+const loggingBtn = document.getElementById("logButton");
 
-function buildPitchLadder()
-{
-    for(let angle = -40; angle <= 40; angle += 10)
-    {
-        if(angle === 0) continue;
+// Logging Globals
+let isLogging = false;
+let logBuffer = [];
+
+function buildPitchLadder() {
+    for (let angle = -40; angle <= 40; angle += 10) {
+        if (angle === 0) continue;
 
         const row = document.createElement("div");
         row.style.position = "absolute";
         row.style.left = "0";
         row.style.width = "100%";
-        row.style.top = `${ 3.18*(1- angle*4)}px`;
+        row.style.top = `${3.18 * (1 - angle * 4)}px`;
 
-        // Left line
         const leftLine = document.createElement("div");
         leftLine.style.position = "absolute";
         leftLine.style.right = "50%";
@@ -39,7 +41,6 @@ function buildPitchLadder()
         leftLine.style.background = "white";
         leftLine.style.marginRight = "20px";
 
-        // Right line
         const rightLine = document.createElement("div");
         rightLine.style.position = "absolute";
         rightLine.style.left = "50%";
@@ -48,16 +49,15 @@ function buildPitchLadder()
         rightLine.style.background = "white";
         rightLine.style.marginLeft = "20px";
 
-         //Labels
         const leftLabel = document.createElement("div");
-        leftLabel.innerText = Math.abs(angle-30);
+        leftLabel.innerText = Math.abs(angle - 30);
         leftLabel.style.position = "absolute";
         leftLabel.style.right = "calc(50% + 120px)";
         leftLabel.style.top = "-10px";
         leftLabel.style.color = "white";
 
         const rightLabel = document.createElement("div");
-        rightLabel.innerText = Math.abs(angle-30);
+        rightLabel.innerText = Math.abs(angle - 30);
         rightLabel.style.position = "absolute";
         rightLabel.style.left = "calc(50% + 120px)";
         rightLabel.style.top = "-10px";
@@ -71,8 +71,8 @@ function buildPitchLadder()
         pitchLadder.appendChild(row);
     }
 }
-
 buildPitchLadder();
+
 // =========================
 // GLOBALS
 // =========================
@@ -81,98 +81,72 @@ let socket = null;
 
 let pitchData = [];
 let rollData = [];
-let yawData = [];
-
+let altData = []; // Added Altitude array
 let timeData = [];
 
-let startTime = Date.now();
+// 3D Path Globals
+let posX = [0];
+let posY = [0];
+let posZ = [8500]; // Fixed Altitude
+let simulatedHeading = 0;
 
+let startTime = Date.now();
 let replayData = [];
 let replayIndex = 0;
 let replayTimer = null;
 
 // =========================
-// GRAPH
+// GRAPHS INITIALIZATION
 // =========================
 
-Plotly.newPlot(
-    graphContainer,
-    [
-        {
-            x: [],
-            y: [],
-            name: "Pitch",
-            mode: "lines"
+const commonLayout = { margin: { t: 40, l: 40, r: 20, b: 40 } };
+
+// 1. Pitch Graph
+Plotly.newPlot("pitchGraph", [{ x: [], y: [], type: "scattergl", mode: "lines", line: { color: 'blue' } }],
+    { title: "Pitch", xaxis: { title: "Time (s)" }, yaxis: { title: "Degrees" }, ...commonLayout });
+
+// 2. Roll Graph
+Plotly.newPlot("rollGraph", [{ x: [], y: [], type: "scattergl", mode: "lines", line: { color: 'red' } }],
+    { title: "Roll", xaxis: { title: "Time (s)" }, yaxis: { title: "Degrees" }, ...commonLayout });
+
+// 3. Altitude Graph
+Plotly.newPlot("altGraph", [{ x: [], y: [], type: "scattergl", mode: "lines", line: { color: 'green' } }],
+    { title: "Altitude", xaxis: { title: "Time (s)" }, yaxis: { title: "Feet" }, ...commonLayout });
+/// 4. 3D Flight Path Simulation
+try {
+    Plotly.newPlot("flightPath3D", [{
+        x: [0], y: [0], z: [8500],
+        type: "scatter3d",
+        mode: "lines",
+        line: { width: 5, color: 'purple' }
+    }], {
+        title: "3D Flight Path Simulation",
+        scene: {
+            xaxis: { title: "X Distance" },
+            yaxis: { title: "Y Distance" },
+            zaxis: { title: "Altitude (ft)", range: [8000, 9000] }
         },
-        {
-            x: [],
-            y: [],
-            name: "Roll",
-            mode: "lines"
-        },
-        /*{
-            x: [],
-            y: [],
-            name: "Yaw",
-            mode: "lines"
-        }*/
-    ],
-    {
-        title: "Aircraft Telemetry",
-        xaxis: {
-            title: "Time (s)"
-        },
-        yaxis: {
-            title: "Degrees"
-        }
-    }
-);
+        margin: { t: 40, l: 0, r: 0, b: 0 }
+    });
+} catch (error) {
+    console.error("Failed to initialize 3D plot. WebGL might be blocked.", error);
+    document.getElementById("flightPath3D").innerHTML = "<h3 style='color:red; text-align:center;'>3D Graph failed to load. Check WebGL permissions.</h3>";
+}
 
 // =========================
 // CONNECT
 // =========================
 
-function connectAircraft()
-{
-    if (socket)
-    {
-        socket.close();
-    }
-
+function connectAircraft() {
+    if (socket) socket.close();
     linkInfo.innerHTML = "CONNECTING...";
-
     socket = new WebSocket(WS_URL);
-
-    socket.onopen = () =>
-    {
-        console.log("Connected");
-        linkInfo.innerHTML = "CONNECTED";
-    };
-
-    socket.onclose = () =>
-    {
-        console.log("Disconnected");
-        linkInfo.innerHTML = "DISCONNECTED";
-    };
-
-    socket.onerror = () =>
-    {
-        console.log("WebSocket Error");
-        linkInfo.innerHTML = "ERROR";
-    };
-
-    socket.onmessage = (event) =>
-    {
-        try
-        {
-            const data = JSON.parse(event.data);
-
-            updateTelemetry(data);
-        }
-        catch(err)
-        {
-            console.error(err);
-        }
+    socket.onopen = () => { linkInfo.innerHTML = "Primary Link Status: CONNECTED<br><br>Secondary Link Status: CONNECTED"; };
+    socket.onclose = () => { linkInfo.innerHTML = "Primary Link Status: DISCONNECTED<br><br>Secondary Link Status: DISCONNECTED"; };
+    socket.onerror = () => { linkInfo.innerHTML = "ERROR"; };
+    socket.onmessage = (event) => {
+        try { updateTelemetry(JSON.parse(event.data)); }
+        catch (err) { console.error(err); }
     };
 }
 
@@ -180,92 +154,90 @@ function connectAircraft()
 // TELEMETRY
 // =========================
 
-function updateTelemetry(data)
-{
+function updateTelemetry(data) {
     const pitch = data.pitch ?? 0;
     const roll = data.roll ?? 0;
-    const yaw = data.yaw ?? 0;
+    const alt = data.alt ?? 0;
+
 
     const t = (Date.now() - startTime) / 1000.0;
+    // --- CSV LOGGING ---
+    if (isLogging) {
+        // Log the raw timestamp (ms) and data
+        logBuffer.push(`${Date.now()},${pitch.toFixed(2)},${roll.toFixed(2)},${alt}`);
+    }
 
     pitchData.push(pitch);
     rollData.push(roll);
-    yawData.push(yaw);
-
+    altData.push(alt);
     timeData.push(t);
 
-    if(timeData.length > 500)
-    {
-        timeData.shift();
-        pitchData.shift();
-        rollData.shift();
-        yawData.shift();
+    // --- 3D Path Kinematics Integration ---
+    // Simulating turn rate based on roll angle. 
+    // Turn Rate (rad/s) = (Gravity / Velocity) * tan(Roll)
+    const dt = 0.1; // roughly 100ms
+    const velocity = 150; // Arbitrary simulated velocity in ft/s
+    const gravity = 32.2; // ft/s^2
+    const rollRad = roll * (Math.PI / 180);
+
+    const turnRate = (gravity / velocity) * Math.tan(rollRad);
+    simulatedHeading += turnRate * dt;
+
+    const lastX = posX[posX.length - 1] || 0;
+    const lastY = posY[posY.length - 1] || 0;
+
+    posX.push(lastX + velocity * Math.sin(simulatedHeading) * dt);
+    posY.push(lastY + velocity * Math.cos(simulatedHeading) * dt);
+    posZ.push(alt);
+
+    // Sliding Window
+    if (timeData.length > 500) {
+        timeData.shift(); pitchData.shift(); rollData.shift(); altData.shift();
+        posX.shift(); posY.shift(); posZ.shift();
     }
 
-    flightData.innerHTML =
-    `
+    flightData.innerHTML = `
     <h3>Live Telemetry</h3>
-
-    Pitch: ${pitch.toFixed(2)}°<br>
-    Roll: ${roll.toFixed(2)}°<br>
-    Yaw: ${yaw.toFixed(2)}°
+    Pitch: ${pitch.toFixed(2)}°<br><br>
+    Roll: ${roll.toFixed(2)}°<br><br>
+    Altitude: ${alt} ft
     `;
 
     updateArtificialHorizon(pitch, roll);
 
-    Plotly.update(
-        graphContainer,
-        {
-            x: [timeData, timeData, timeData],
-            y: [pitchData, rollData, yawData]
-        }
-    );
+    // Update Side-by-Side Graphs
+    Plotly.update("pitchGraph", { x: [timeData], y: [pitchData] });
+    Plotly.update("rollGraph", { x: [timeData], y: [rollData] });
+    Plotly.update("altGraph", { x: [timeData], y: [altData] });
+
+    // Update 3D Path
+    Plotly.update("flightPath3D", { x: [posX], y: [posY], z: [posZ] });
 }
 
 // =========================
 // ATTITUDE INDICATOR
 // =========================
 
-
-
-function updateArtificialHorizon(pitch, roll)
-{
+function updateArtificialHorizon(pitch, roll) {
     const pitchScale = 8;
-
-    horizon.style.transform =
-        `translateY(${pitch * pitchScale}px)
-         rotate(${-roll}deg)`;
+    horizon.style.transform = `translateY(${pitch * pitchScale}px) rotate(${-roll}deg)`;
 }
 
 // =========================
 // CSV PARSER
 // =========================
 
-function parseCSV(csv)
-{
+function parseCSV(csv) {
     const lines = csv.trim().split("\n");
-
-    if(lines.length < 2)
-        return [];
-
+    if (lines.length < 2) return [];
     const headers = lines[0].split(",");
-
     const result = [];
-
-    for(let i = 1; i < lines.length; i++)
-    {
+    for (let i = 1; i < lines.length; i++) {
         const values = lines[i].split(",");
-
         const row = {};
-
-        headers.forEach((header,index)=>
-        {
-            row[header.trim()] = values[index];
-        });
-
+        headers.forEach((header, index) => { row[header.trim()] = values[index]; });
         result.push(row);
     }
-
     return result;
 }
 
@@ -273,50 +245,30 @@ function parseCSV(csv)
 // REPLAY
 // =========================
 
-function reconstructFlight(csvText)
-{
+function reconstructFlight(csvText) {
     replayData = parseCSV(csvText);
+    if (replayData.length === 0) { alert("CSV empty"); return; }
 
-    if(replayData.length === 0)
-    {
-        alert("CSV empty");
-        return;
-    }
-
-    pitchData = [];
-    rollData = [];
-    yawData = [];
-    timeData = [];
-
+    pitchData = []; rollData = []; altData = []; timeData = [];
+    posX = [0]; posY = [0]; posZ = [0]; simulatedHeading = 0;
     replayIndex = 0;
 
-    if(replayTimer)
-    {
-        clearInterval(replayTimer);
-    }
+    if (replayTimer) clearInterval(replayTimer);
 
-    replayTimer = setInterval(() =>
-    {
-        if(replayIndex >= replayData.length)
-        {
+    replayTimer = setInterval(() => {
+        if (replayIndex >= replayData.length) {
             clearInterval(replayTimer);
             return;
         }
 
         const row = replayData[replayIndex];
-
-        const pitch = parseFloat(row.pitch || 0);
-        const roll = parseFloat(row.roll || 0);
-        const yaw = parseFloat(row.yaw || 0);
-
         updateTelemetry({
-            pitch,
-            roll,
-            yaw
+            pitch: parseFloat(row.pitch || 0),
+            roll: parseFloat(row.roll || 0),
+            alt: parseFloat(row.altitude || 0)
         });
 
         replayIndex++;
-
     }, 100);
 }
 
@@ -324,20 +276,11 @@ function reconstructFlight(csvText)
 // FILE LOADING
 // =========================
 
-csvFileInput.addEventListener("change",(event)=>
-{
+csvFileInput.addEventListener("change", (event) => {
     const file = event.target.files[0];
-
-    if(!file)
-        return;
-
+    if (!file) return;
     const reader = new FileReader();
-
-    reader.onload = (e)=>
-    {
-        reconstructFlight(e.target.result);
-    };
-
+    reader.onload = (e) => { reconstructFlight(e.target.result); };
     reader.readAsText(file);
 });
 
@@ -347,15 +290,81 @@ csvFileInput.addEventListener("change",(event)=>
 
 connectBtn.addEventListener("click", connectAircraft);
 
-graphViewModeBtn.addEventListener("click", () =>
-{
-    Plotly.relayout(graphContainer,
-    {
-        title: "Live Graphs"
-    });
+// Toggle all Visualizations
+toggleGraphsBtn.addEventListener("click", () => {
+    if (visualizationsContainer.style.display === "none") {
+        visualizationsContainer.style.display = "block";
+    } else {
+        visualizationsContainer.style.display = "none";
+    }
 });
 
-reconstructBtn.addEventListener("click", () =>
-{
+reconstructBtn.addEventListener("click", () => {
     csvFileInput.click();
 });
+
+// =========================
+// CSV LOGGER
+// =========================
+
+loggingBtn.addEventListener("click", () => {
+    if (!isLogging) {
+        // START LOGGING
+        isLogging = true;
+        
+        // Initialize the buffer with the CSV headers
+        logBuffer = ["timestamp,pitch,roll,altitude"]; 
+        
+        // Visual indicator that recording is live
+        loggingBtn.innerText = "Stop Logging & Save";
+        loggingBtn.style.backgroundColor = "#ff4444";
+        loggingBtn.style.color = "white";
+        
+        console.log("Telemetry logging started...");
+    } else {
+        // STOP LOGGING & EXPORT
+        isLogging = false;
+        
+        // Reset button visuals
+        loggingBtn.innerText = "Start Logging";
+        loggingBtn.style.backgroundColor = "";
+        loggingBtn.style.color = "";
+        
+        console.log("Telemetry logging stopped. Compiling file...");
+        exportCSV();
+    }
+});
+
+function exportCSV() {
+    // Prevent exporting an empty file if they clicked start/stop instantly
+    if (logBuffer.length <= 1) {
+        console.warn("No data logged.");
+        return; 
+    }
+
+    // Join the array into a single string with newline characters
+    const csvContent = logBuffer.join("\n");
+    
+    // Create a Blob containing the CSV data
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    
+    // Generate a temporary URL for the Blob
+    const url = URL.createObjectURL(blob);
+    
+    // Create an invisible anchor tag to force the download
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    
+    // Name the file with a clean timestamp
+    const dateStr = new Date().toISOString().replace(/[:.]/g, "-");
+    link.setAttribute("download", `flight_log_${dateStr}.csv`);
+    
+    // Trigger the download and clean up the DOM
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    // Free up browser memory
+    URL.revokeObjectURL(url);
+    logBuffer = []; 
+}
