@@ -1,6 +1,6 @@
 console.log("Ground Station Loaded");
 
-const WS_URL = "ws://192.168.1.184/ws";
+const WS_URL = "ws://192.168.1.185/ws";
 
 // =========================
 // DOM ELEMENTS
@@ -18,6 +18,8 @@ const csvFileInput = document.getElementById("csvFile");
 const horizon = document.getElementById("horizon");
 const pitchLadder = document.getElementById("pitchLadder");
 const loggingBtn = document.getElementById("logButton");
+
+let link = ""
 
 // Logging Globals
 let isLogging = false;
@@ -81,14 +83,15 @@ let socket = null;
 
 let pitchData = [];
 let rollData = [];
-let altData = []; // Added Altitude array
+let altData = [];
 let timeData = [];
+let headingData = [];
 
 // 3D Path Globals
 let posX = [0];
 let posY = [0];
-let posZ = [8500]; // Fixed Altitude
-let simulatedHeading = 0;
+let posZ = [0];
+let heading = 0;
 
 let startTime = Date.now();
 let replayData = [];
@@ -141,12 +144,24 @@ function connectAircraft() {
     if (socket) socket.close();
     linkInfo.innerHTML = "CONNECTING...";
     socket = new WebSocket(WS_URL);
-    socket.onopen = () => { linkInfo.innerHTML = "Primary Link Status: CONNECTED<br><br>Secondary Link Status: CONNECTED"; };
-    socket.onclose = () => { linkInfo.innerHTML = "Primary Link Status: DISCONNECTED<br><br>Secondary Link Status: DISCONNECTED"; };
+    socket.onopen = () => { linkInfo.innerHTML = "CONNECTED"; };
+    socket.onclose = () => { linkInfo.innerHTML = " <p style='color:red;'>Primary Link Status: DISCONNECTED<br><br>Secondary Link Status: DISCONNECTED</p>"; };
     socket.onerror = () => { linkInfo.innerHTML = "ERROR"; };
     socket.onmessage = (event) => {
-        try { updateTelemetry(JSON.parse(event.data)); }
+
+        try {
+            const data = JSON.parse(event.data)
+            console.log(data)
+            updateTelemetry(data);
+            if (data.ln === "w") {
+                linkInfo.innerHTML = "<p>Primary Link Status: CONNECTED</p><p>Secondary Link Status: CONNECTED</p>";
+            }
+            else if (data.ln === "l") {
+                linkInfo.innerHTML = "<p style='color:red;'>Primary Link Status: DISCONNECTED</p><p>Secondary Link Status: CONNECTED</p>";
+            }
+        }
         catch (err) { console.error(err); }
+
     };
 }
 
@@ -155,39 +170,59 @@ function connectAircraft() {
 // =========================
 
 function updateTelemetry(data) {
-    const pitch = data.pitch ?? 0;
-    const roll = data.roll ?? 0;
-    const alt = data.alt ?? 0;
-
-
+    const pitch = Math.round(data.p) ?? 0;
+    const roll = Math.round(data.r) ?? 0;
+    const alt = Math.round(data.a) ?? 0;
+    const aircraftHeading = Math.round(data.h) ?? 27;
+    link = data.l;
     const t = (Date.now() - startTime) / 1000.0;
+
+    flightData.innerHTML = `
+    <h3>Live Telemetry</h3>
+    Pitch: ${pitch.toFixed(2)}<br>
+    Roll: ${roll.toFixed(2)}<br>
+    Altitude: ${alt} ft<br>
+    Heading: 0${aircraftHeading}<br>
+    `;
+
+    let gLoad = data.g || 1;
+    if (Math.abs(roll) > 25 ) {
+        flightData.innerHTML += `<p style="color: red;"><b>Bank Angle</b></p>`
+    }
+    if (gLoad > 3) {
+        flightData.innerHTML += `<p style ="color: red;"><b>      Airframe Overload Detected.</b></p>`
+        isLogging = true;
+        loggingBtn.innerText = "Stop Logging & Save";
+        loggingBtn.style.backgroundColor = "#ff4444";
+        loggingBtn.style.color = "white";
+
+    }
+    
+
     // --- CSV LOGGING ---
     if (isLogging) {
-        // Log the raw timestamp (ms) and data
-        logBuffer.push(`${Date.now()},${pitch.toFixed(2)},${roll.toFixed(2)},${alt}`);
+        //  raw timestamp (ms) and data
+        logBuffer.push(`${Date.now()},${pitch.toFixed(2)},${roll.toFixed(2)},${alt},${aircraftHeading}`);
     }
 
     pitchData.push(pitch);
     rollData.push(roll);
     altData.push(alt);
     timeData.push(t);
+    headingData.push(aircraftHeading);
 
-    // --- 3D Path Kinematics Integration ---
-    // Simulating turn rate based on roll angle. 
-    // Turn Rate (rad/s) = (Gravity / Velocity) * tan(Roll)
-    const dt = 0.1; // roughly 100ms
+    
+    
     const velocity = 150; // Arbitrary simulated velocity in ft/s
     const gravity = 32.2; // ft/s^2
-    const rollRad = roll * (Math.PI / 180);
-
-    const turnRate = (gravity / velocity) * Math.tan(rollRad);
-    simulatedHeading += turnRate * dt;
+    
+    heading = aircraftHeading;
 
     const lastX = posX[posX.length - 1] || 0;
     const lastY = posY[posY.length - 1] || 0;
 
-    posX.push(lastX + velocity * Math.sin(simulatedHeading) * dt);
-    posY.push(lastY + velocity * Math.cos(simulatedHeading) * dt);
+    posX.push(lastX + velocity * Math.sin(heading * (Math.PI / 180)) * dt);
+    posY.push(lastY + velocity * Math.cos(heading * (Math.PI / 180)) * dt);
     posZ.push(alt);
 
     // Sliding Window
@@ -196,12 +231,7 @@ function updateTelemetry(data) {
         posX.shift(); posY.shift(); posZ.shift();
     }
 
-    flightData.innerHTML = `
-    <h3>Live Telemetry</h3>
-    Pitch: ${pitch.toFixed(2)}°<br><br>
-    Roll: ${roll.toFixed(2)}°<br><br>
-    Altitude: ${alt} ft
-    `;
+
 
     updateArtificialHorizon(pitch, roll);
 
@@ -250,7 +280,7 @@ function reconstructFlight(csvText) {
     if (replayData.length === 0) { alert("CSV empty"); return; }
 
     pitchData = []; rollData = []; altData = []; timeData = [];
-    posX = [0]; posY = [0]; posZ = [0]; simulatedHeading = 0;
+    posX = [0]; posY = [0]; posZ = [0]; heading = 0;
     replayIndex = 0;
 
     if (replayTimer) clearInterval(replayTimer);
@@ -265,7 +295,8 @@ function reconstructFlight(csvText) {
         updateTelemetry({
             pitch: parseFloat(row.pitch || 0),
             roll: parseFloat(row.roll || 0),
-            alt: parseFloat(row.altitude || 0)
+            alt: parseFloat(row.altitude || 0),
+            heading: parseFloat(row.heading || 27),
         });
 
         replayIndex++;
@@ -311,25 +342,25 @@ loggingBtn.addEventListener("click", () => {
     if (!isLogging) {
         // START LOGGING
         isLogging = true;
-        
+
         // Initialize the buffer with the CSV headers
-        logBuffer = ["timestamp,pitch,roll,altitude"]; 
-        
+        logBuffer = ["timestamp,pitch,roll,altitude,heading"];
+
         // Visual indicator that recording is live
         loggingBtn.innerText = "Stop Logging & Save";
         loggingBtn.style.backgroundColor = "#ff4444";
         loggingBtn.style.color = "white";
-        
+
         console.log("Telemetry logging started...");
     } else {
         // STOP LOGGING & EXPORT
         isLogging = false;
-        
+
         // Reset button visuals
         loggingBtn.innerText = "Start Logging";
         loggingBtn.style.backgroundColor = "";
         loggingBtn.style.color = "";
-        
+
         console.log("Telemetry logging stopped. Compiling file...");
         exportCSV();
     }
@@ -339,32 +370,32 @@ function exportCSV() {
     // Prevent exporting an empty file if they clicked start/stop instantly
     if (logBuffer.length <= 1) {
         console.warn("No data logged.");
-        return; 
+        return;
     }
 
     // Join the array into a single string with newline characters
     const csvContent = logBuffer.join("\n");
-    
+
     // Create a Blob containing the CSV data
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    
+
     // Generate a temporary URL for the Blob
     const url = URL.createObjectURL(blob);
-    
+
     // Create an invisible anchor tag to force the download
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    
+
     // Name the file with a clean timestamp
     const dateStr = new Date().toISOString().replace(/[:.]/g, "-");
     link.setAttribute("download", `flight_log_${dateStr}.csv`);
-    
+
     // Trigger the download and clean up the DOM
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    
+
     // Free up browser memory
     URL.revokeObjectURL(url);
-    logBuffer = []; 
+    logBuffer = [];
 }
