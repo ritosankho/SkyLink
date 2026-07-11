@@ -20,9 +20,11 @@ const u_int8_t sck = 18;
 const u_int8_t nss = 5;
 const u_int8_t dio0 = 2;
 const u_int8_t reset = 4;
-const char* ssid;
-const char* password;
-
+const char *ssid;
+const char *password;
+//SemaphoreHandle_t imuMutex;
+SemaphoreHandle_t i2cMutex;
+volatile int currentAltitude;
 float seaLevelPressure;
 
 WebSocketsClient ws;
@@ -45,15 +47,21 @@ angles getAngle()
 {
   angles angle;
 
+  xSemaphoreTake(i2cMutex, portMAX_DELAY);
   angle.pitch = mpu.getAngleY();
   angle.roll = mpu.getAngleX();
   angle.yaw = mpu.getAngleZ();
-
+  xSemaphoreGive(i2cMutex);
   return angle;
 }
 float gLoad()
 {
-  return sqrt(mpu.getAccX() * mpu.getAccX() + mpu.getAccY() * mpu.getAccAngleY() + mpu.getAccZ() * mpu.getAccZ());
+  xSemaphoreTake(i2cMutex, portMAX_DELAY);
+  float x = mpu.getAccX();
+  float y = mpu.getAccY();
+  float z = mpu.getAccZ();
+  xSemaphoreGive(i2cMutex);
+  return sqrt(x * x + y * y + z * z);
 }
 
 void initbme()
@@ -79,7 +87,9 @@ void initbme()
 int altitude()
 {
 
+  xSemaphoreTake(i2cMutex, portMAX_DELAY);
   float altitude = bmp.readAltitude(seaLevelPressure);
+  xSemaphoreGive(i2cMutex);
   return abs(altitude * 3.28084);
 }
 void initWiFi()
@@ -95,7 +105,7 @@ void initWiFi()
     Serial.println("STA Failed to configure");
   }
 
-  WiFi.begin(ssid,password);
+  WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED)
   {
     delay(500);
@@ -103,17 +113,20 @@ void initWiFi()
 }
 float compassHeading()
 {
+
   angles mpuReading = getAngle();
+  xSemaphoreTake(i2cMutex, portMAX_DELAY);
   compass.read();
 
   float mx = -compass.getY();
   float my = compass.getX();
   float mz = -compass.getZ();
+  xSemaphoreGive(i2cMutex);
 
   float pitch = mpuReading.pitch * DEG_TO_RAD;
   float roll = mpuReading.roll * DEG_TO_RAD;
 
-  // Tilt compensation 
+  // Tilt compensation
   float Xh = mx * cos(pitch) + my * sin(roll) * sin(pitch) + mz * cos(roll) * sin(pitch);
   float Yh = my * cos(roll) - mz * sin(roll);
   float heading = atan2(Yh, Xh);
@@ -137,7 +150,6 @@ void LoRaSend(String message)
   LoRa.print(message);
   LoRa.endPacket();
   Serial.println("Lora end");
-
 }
 
 void sendData()
@@ -146,11 +158,16 @@ void sendData()
 
   angles angle = getAngle();
 
+  float load = gLoad();
+
+  float heading = compassHeading();
+
   packet["p"] = round(angle.pitch);
   packet["r"] = round(angle.roll);
-  packet["a"] = round(altitude());
-  packet["h"] = round(compassHeading());
-  packet["g"] = gLoad();
+  packet["h"] = round(heading);
+  packet["g"] = load;
+  packet["a"] = round(currentAltitude);
+
   if (WiFi.status() == WL_CONNECTED && ws.isConnected() && digitalRead(33) == 0)
   {
     packet["ln"] = "w";
@@ -159,7 +176,7 @@ void sendData()
   {
     packet["ln"] = "l";
   }
-  String message;
+  char message[64];
   serializeJson(packet, message);
 
   if (WiFi.status() == WL_CONNECTED && ws.isConnected() && digitalRead(33) == 0)
@@ -237,15 +254,72 @@ void initLoRa()
   }
 }
 
+void imuTask(void *parameter)
+{
+  while (1)
+  {
+    xSemaphoreTake(i2cMutex, portMAX_DELAY);
+    mpu.update();
+    xSemaphoreGive(i2cMutex);
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+void telemetryTask(void *parameter)
+{
+  while (1)
+  {
+    sendData();
+    vTaskDelay(pdMS_TO_TICKS(150));
+  }
+}
+
+void wifiTask(void *parameter)
+{
+  unsigned long lastReconnect = 0;
+  while (1)
+  {
+    if (WiFi.status() == WL_CONNECTED)
+    {
+      ws.loop();
+
+      if (!ws.isConnected() &&
+          millis() - lastReconnect > 3000)
+      {
+        ws.disconnect();
+        ws.begin("192.168.1.185", 80, "/ws");
+        lastReconnect = millis();
+      }
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+void bmpTask(void *parameter)
+{
+  while (1)
+  {
+    currentAltitude = altitude();
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+}
+
 void setup()
 {
+  i2cMutex = xSemaphoreCreateMutex();
+
+  if (i2cMutex == NULL)
+  {
+    Serial.println("Mutex creation failed");
+    while (1)
+      ;
+  }
   Serial.begin(9600);
   Wire.begin();
   Wire.setClock(100000);
   initWiFi();
   initMPU();
   initbme();
-
   ws.begin("192.168.1.185", 80, "/ws");
 
   ws.onEvent(webSocketEvent);
@@ -257,11 +331,43 @@ void setup()
   compass.init();
   compass.setCalibrationOffsets(230.00, -1252.00, -764.00);
   compass.setCalibrationScales(0.90, 0.85, 1.40);
+  xTaskCreatePinnedToCore(
+      imuTask,
+      "IMU",
+      4096,
+      NULL,
+      5,
+      NULL,
+      1);
+  xTaskCreatePinnedToCore(
+      bmpTask,
+      "bmp",
+      4096,
+      NULL,
+      2,
+      NULL,
+      1);
+  xTaskCreatePinnedToCore(
+      telemetryTask,
+      "telemetry",
+      4096,
+      NULL,
+      4,
+      NULL,
+      1);
+  xTaskCreatePinnedToCore(
+      wifiTask,
+      "wifi",
+      4096,
+      NULL,
+      1,
+      NULL,
+      0);
 }
 
 void loop()
 {
-  mpu.update();
+  /*mpu.update();
   if (millis() - timer1 >= 150)
   {
 
@@ -279,5 +385,5 @@ void loop()
     ws.disconnect();
     ws.begin("192.168.1.185", 80, "/ws");
     timer2 = millis();
-  }
+  }*/
 }
