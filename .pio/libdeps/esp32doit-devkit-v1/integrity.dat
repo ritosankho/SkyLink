@@ -1,0 +1,11 @@
+ayushsharma82/WebSerial@^2.1.2
+links2004/WebSockets
+ESP32Async/AsyncTCP
+enviromonitor/BME280_Light@0.0.0-alpha+sha.600667f3a6
+finitespace/BME280@^3.0.0
+bblanchon/ArduinoJson@^7.2.2
+ESP32Async/ESPAsyncWebServer
+mprograms/QMC5883LCompass@^1.2.3
+rfetick/MPU6050_light@^1.1.0
+sandeepmistry/LoRa@^0.8.0
+adafruit/Adafruit BMP280 Library@^3.0.0
