@@ -220,6 +220,7 @@ function updateTelemetry(data) {
 
     const lastX = posX[posX.length - 1] || 0;
     const lastY = posY[posY.length - 1] || 0;
+    dt = 100;
 
     posX.push(lastX + velocity * Math.sin(heading * (Math.PI / 180)) * dt);
     posY.push(lastY + velocity * Math.cos(heading * (Math.PI / 180)) * dt);
