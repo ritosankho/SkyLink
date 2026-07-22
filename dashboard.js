@@ -1,6 +1,6 @@
 console.log("Ground Station Loaded");
 
-const WS_URL = "ws://192.168.1.185/ws";
+const WS_URL = "ws://192.168.4.1/ws";
 
 // =========================
 // DOM ELEMENTS

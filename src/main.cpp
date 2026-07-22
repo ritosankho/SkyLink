@@ -20,8 +20,8 @@ const u_int8_t sck = 18;
 const u_int8_t nss = 5;
 const u_int8_t dio0 = 2;
 const u_int8_t reset = 4;
-const char *ssid;
-const char *password;
+const char *ssid = "SkyLinkAP";
+const char *password = "password";
 //SemaphoreHandle_t imuMutex;
 SemaphoreHandle_t i2cMutex;
 volatile int currentAltitude;
@@ -94,8 +94,8 @@ int altitude()
 }
 void initWiFi()
 {
-  IPAddress local_IP(192, 168, 1, 184);
-  IPAddress gateway(192, 168, 1, 1);
+  /*IPAddress local_IP(192, 168, 4, 2);
+  IPAddress gateway(192, 168, 4, 1);
 
   IPAddress subnet(255, 255, 255, 0);
   IPAddress primaryDNS(8, 8, 8, 8);
@@ -103,7 +103,7 @@ void initWiFi()
   if (!WiFi.config(local_IP, gateway, subnet, primaryDNS, secondaryDNS))
   {
     Serial.println("STA Failed to configure");
-  }
+  }*/
 
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED)
@@ -287,7 +287,7 @@ void wifiTask(void *parameter)
           millis() - lastReconnect > 3000)
       {
         ws.disconnect();
-        ws.begin("192.168.1.185", 80, "/ws");
+        ws.begin("192.168.4.1", 80, "/ws");
         lastReconnect = millis();
       }
     }
@@ -320,7 +320,7 @@ void setup()
   initWiFi();
   initMPU();
   initbme();
-  ws.begin("192.168.1.185", 80, "/ws");
+  ws.begin("192.168.4.1", 80, "/ws");
 
   ws.onEvent(webSocketEvent);
 
@@ -383,7 +383,7 @@ void loop()
   if (millis() - timer2 >= 3000 && WiFi.status() == WL_CONNECTED && !ws.isConnected())
   {
     ws.disconnect();
-    ws.begin("192.168.1.185", 80, "/ws");
+    ws.begin("192.168.4.1", 80, "/ws");
     timer2 = millis();
   }*/
 }
