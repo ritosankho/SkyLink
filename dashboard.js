@@ -19,7 +19,7 @@ const horizon = document.getElementById("horizon");
 const pitchLadder = document.getElementById("pitchLadder");
 const loggingBtn = document.getElementById("logButton");
 
-let link = ""
+//let link = ""
 
 // Logging Globals
 let isLogging = false;
@@ -144,23 +144,49 @@ function connectAircraft() {
     if (socket) socket.close();
     linkInfo.innerHTML = "CONNECTING...";
     socket = new WebSocket(WS_URL);
-    socket.onopen = () => { linkInfo.innerHTML = "CONNECTED"; };
+    socket.binaryType = "arraybuffer";
+    socket.onopen = () => {
+        console.log("WebSocket connected");
+        linkInfo.innerHTML = "Connected";
+    };
     socket.onclose = () => { linkInfo.innerHTML = " <p style='color:red;'>Primary Link Status: DISCONNECTED<br><br>Secondary Link Status: DISCONNECTED</p>"; };
     socket.onerror = () => { linkInfo.innerHTML = "ERROR"; };
     socket.onmessage = (event) => {
 
+        if (!(event.data instanceof ArrayBuffer))
+            return;
+
+        if (event.data.byteLength !== 13)
+            return;
+
         try {
-            const data = JSON.parse(event.data)
-            console.log(data)
+            const view = new DataView(event.data);
+
+            const data = {
+                p: view.getInt16(0, true),
+                r: view.getInt16(2, true),
+                h: view.getUint16(4, true),
+                a: view.getInt16(6, true),
+                g: view.getFloat32(8, true),
+                l: view.getUint8(12)
+            };
+
+            console.log(data);
+
             updateTelemetry(data);
-            if (data.ln === "w") {
-                linkInfo.innerHTML = "<p>Primary Link Status: CONNECTED</p><p>Secondary Link Status: CONNECTED</p>";
+
+            if (data.l === 0) {
+                linkInfo.innerHTML =
+                    "<p>Primary Link Status: CONNECTED</p><p>Secondary Link Status: CONNECTED</p>";
             }
-            else if (data.ln === "l") {
-                linkInfo.innerHTML = "<p style='color:red;'>Primary Link Status: DISCONNECTED</p><p>Secondary Link Status: CONNECTED</p>";
+            else {
+                linkInfo.innerHTML =
+                    "<p style='color:red;'>Primary Link Status: DISCONNECTED</p><p>Secondary Link Status: CONNECTED</p>";
             }
         }
-        catch (err) { console.error(err); }
+        catch (err) {
+            console.error(err);
+        }
 
     };
 }
@@ -170,11 +196,11 @@ function connectAircraft() {
 // =========================
 
 function updateTelemetry(data) {
-    const pitch = Math.round(data.p) ?? 0;
-    const roll = Math.round(data.r) ?? 0;
-    const alt = Math.round(data.a) ?? 0;
-    const aircraftHeading = Math.round(data.h) ?? 27;
-    link = data.l;
+    const pitch = Math.round(data.p ?? 0);
+    const roll = Math.round(data.r ?? 0);
+    const alt = Math.round(data.a ?? 0);
+    const aircraftHeading = Math.round(data.h ?? 27);
+    //link = data.l;
     const t = (Date.now() - startTime) / 1000.0;
 
     flightData.innerHTML = `
@@ -182,11 +208,11 @@ function updateTelemetry(data) {
     Pitch: ${pitch.toFixed(2)}<br>
     Roll: ${roll.toFixed(2)}<br>
     Altitude: ${alt} ft<br>
-    Heading: 0${aircraftHeading}<br>
+    Heading: ${aircraftHeading.toString().padStart(3, "0")}<br>
     `;
 
-    let gLoad = data.g || 1;
-    if (Math.abs(roll) > 25 ) {
+    let gLoad = data.g ?? 1;
+    if (Math.abs(roll) > 25) {
         flightData.innerHTML += `<p style="color: red;"><b>Bank Angle</b></p>`
     }
     if (gLoad > 3) {
@@ -197,7 +223,7 @@ function updateTelemetry(data) {
         loggingBtn.style.color = "white";
 
     }
-    
+
 
     // --- CSV LOGGING ---
     if (isLogging) {
@@ -211,16 +237,16 @@ function updateTelemetry(data) {
     timeData.push(t);
     headingData.push(aircraftHeading);
 
-    
-    
+
+
     const velocity = 150; // Arbitrary simulated velocity in ft/s
-    const gravity = 32.2; // ft/s^2
-    
+    //Gravity = 32.2; // ft/s^2
+
     heading = aircraftHeading;
 
     const lastX = posX[posX.length - 1] || 0;
     const lastY = posY[posY.length - 1] || 0;
-    dt = 100;
+    const dt = 100;
 
     posX.push(lastX + velocity * Math.sin(heading * (Math.PI / 180)) * dt);
     posY.push(lastY + velocity * Math.cos(heading * (Math.PI / 180)) * dt);
@@ -229,7 +255,7 @@ function updateTelemetry(data) {
     // Sliding Window
     if (timeData.length > 500) {
         timeData.shift(); pitchData.shift(); rollData.shift(); altData.shift();
-        posX.shift(); posY.shift(); posZ.shift();
+        posX.shift(); posY.shift(); posZ.shift(); headingData.shift();
     }
 
 
@@ -294,10 +320,12 @@ function reconstructFlight(csvText) {
 
         const row = replayData[replayIndex];
         updateTelemetry({
-            pitch: parseFloat(row.pitch || 0),
-            roll: parseFloat(row.roll || 0),
-            alt: parseFloat(row.altitude || 0),
-            heading: parseFloat(row.heading || 27),
+            p: parseFloat(row.pitch || 0),
+            r: parseFloat(row.roll || 0),
+            a: parseFloat(row.altitude || 0),
+            h: parseFloat(row.heading || 27),
+            g: 1,
+            l: 0
         });
 
         replayIndex++;

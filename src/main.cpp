@@ -22,7 +22,7 @@ const u_int8_t dio0 = 2;
 const u_int8_t reset = 4;
 const char *ssid = "SkyLinkAP";
 const char *password = "password";
-//SemaphoreHandle_t imuMutex;
+// SemaphoreHandle_t imuMutex;
 SemaphoreHandle_t i2cMutex;
 volatile int currentAltitude;
 float seaLevelPressure;
@@ -42,6 +42,18 @@ typedef struct
   float yaw;
 
 } angles;
+
+#pragma pack(push, 1)
+struct TelemetryPacket
+{
+  int16_t pitch;    // 0.1°
+  int16_t roll;     // 0.1°
+  uint16_t heading; // 0.1°
+  int16_t altitude; // feet
+  float gLoad;      // ×100
+  uint8_t link;
+};
+#pragma pack(pop)
 
 angles getAngle()
 {
@@ -142,19 +154,19 @@ float compassHeading()
   return heading;
 }
 
-void LoRaSend(String message)
+void LoRaSend(TelemetryPacket packet)
 {
   Serial.println("Lora start");
-  Serial.println(message);
+  //Serial.println(message);
   LoRa.beginPacket();
-  LoRa.print(message);
+  LoRa.write((uint8_t*)&packet, sizeof(packet));
   LoRa.endPacket();
   Serial.println("Lora end");
 }
 
 void sendData()
 {
-  JsonDocument packet;
+  // JsonDocument packet;
 
   angles angle = getAngle();
 
@@ -162,7 +174,7 @@ void sendData()
 
   float heading = compassHeading();
 
-  packet["p"] = round(angle.pitch);
+  /*packet["p"] = round(angle.pitch);
   packet["r"] = round(angle.roll);
   packet["h"] = round(heading);
   packet["g"] = load;
@@ -177,15 +189,30 @@ void sendData()
     packet["ln"] = "l";
   }
   char message[64];
-  serializeJson(packet, message);
+  serializeJson(packet, message);*/
+  TelemetryPacket packet{0};
 
+  packet.pitch = round(angle.pitch);
+  packet.roll = round(angle.roll);
+  packet.heading = round(heading);
+  packet.altitude = round(currentAltitude);
+  packet.gLoad = load;
   if (WiFi.status() == WL_CONNECTED && ws.isConnected() && digitalRead(33) == 0)
   {
-    ws.sendTXT(message);
+    packet.link = 0;
   }
   else
   {
-    LoRaSend(message);
+    packet.link = 1;
+  }
+
+  if (WiFi.status() == WL_CONNECTED && ws.isConnected() && digitalRead(33) == 0)
+  {
+    ws.sendBIN((uint8_t*)&packet, sizeof(packet));
+  }
+  else
+  {
+    LoRaSend(packet);
   }
 }
 
